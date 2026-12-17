@@ -1,0 +1,84 @@
+name: Derle ve Yayınla
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: yayin
+  cancel-in-progress: false
+
+jobs:
+  web:
+    name: iPhone web uygulaması (GitHub Pages)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Simgeler ve sürüm
+        run: |
+          V=$(tr -d '[:space:]' < VERSION)
+          pip install -q Pillow
+          python tools/make_icons.py
+          sed -i "s/__VERSION__/$V/g" web/*.html web/*.js
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+  exe:
+    name: Windows uygulaması (.exe + release)
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sürüm kontrolü
+        id: v
+        shell: bash
+        run: |
+          V=$(tr -d '[:space:]' < VERSION)
+          echo "v=$V" >> "$GITHUB_OUTPUT"
+          if gh release view "UzakEkran_v$V" > /dev/null 2>&1; then
+            echo "exists=1" >> "$GITHUB_OUTPUT"
+            echo "UzakEkran_v$V zaten yayınlanmış; exe derlenmeyecek."
+          fi
+      - if: steps.v.outputs.exists != '1'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Derle
+        if: steps.v.outputs.exists != '1'
+        shell: bash
+        run: |
+          V=${{ steps.v.outputs.v }}
+          pip install -q -r server/requirements.txt pyinstaller==6.11.1
+          python tools/make_icons.py
+          sed -i "s/__VERSION__/$V/g" web/*.html web/*.js server/main.py
+          python tools/version_file.py "$V" > server/version.txt
+          cd server
+          pyinstaller --noconfirm --onefile --windowed --name "UzakEkran_v$V" \
+            --icon icon.ico --version-file version.txt \
+            --add-data "../web;web" --hidden-import pystray._win32 main.py
+      - name: Release oluştur
+        if: steps.v.outputs.exists != '1'
+        shell: bash
+        run: |
+          V=${{ steps.v.outputs.v }}
+          gh release create "UzakEkran_v$V" "server/dist/UzakEkran_v$V.exe" \
+            --title "UzakEkran_v$V" \
+            --notes "Windows için Uzak Ekran v$V. Exe'yi indirip çalıştır; iPhone ile QR kodu okut."
