@@ -1,6 +1,8 @@
 """UzakEkran — Windows tarafı. iPhone'dan internet üzerinden ekranı görüp kontrol etmeyi sağlar."""
 import ctypes
 import json
+import logging
+import logging.handlers
 import os
 import secrets
 import socket
@@ -38,6 +40,17 @@ import webserver  # noqa: E402
 
 DATA_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), APP)
 CONFIG = os.path.join(DATA_DIR, "config.json")
+LOG_FILE = os.path.join(DATA_DIR, "gunluk.txt")
+
+
+def setup_logging():
+    os.makedirs(DATA_DIR, exist_ok=True)
+    h = logging.handlers.RotatingFileHandler(LOG_FILE, maxBytes=500_000, backupCount=1, encoding="utf-8")
+    h.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
+    logging.basicConfig(level=logging.INFO, handlers=[h])
+    if sys.stdout is None:  # --windowed exe'de konsol yok
+        sys.stdout = sys.stderr = open(os.devnull, "w")
+    logging.getLogger("main").info("Uzak Ekran v%s başladı", VERSION)
 
 
 def vtuple(v):
@@ -222,6 +235,7 @@ class Window:
         row.pack(pady=4)
         tk.Button(row, text="Eşleşme bağlantısını kopyala", font=f, command=self.copy_link).pack(side="left", padx=4)
         tk.Button(row, text="Eşleşmeyi sıfırla", font=f, command=self.reset_pairing).pack(side="left", padx=4)
+        tk.Button(row, text="Günlük", font=f, command=lambda: os.startfile(LOG_FILE) if IS_WIN else None).pack(side="left", padx=4)
 
         self.auto = tk.BooleanVar(value=cfg.get("autostart", False))
         tk.Checkbutton(self.root, text="Windows açılınca otomatik başlat", variable=self.auto,
@@ -340,6 +354,7 @@ def single_instance():
 
 
 def main():
+    setup_logging()
     if "--guncellendi" in sys.argv:
         time.sleep(2)  # eski kopya kapansın
     if "--sil" in sys.argv:

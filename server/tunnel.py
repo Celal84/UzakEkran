@@ -1,5 +1,6 @@
 """Cloudflare hızlı tüneli (hesap gerekmez) + adresi ntfy.sh üzerinden telefona duyurma."""
 import json
+import logging
 import os
 import re
 import subprocess
@@ -11,6 +12,8 @@ CF_URL = "https://github.com/cloudflare/cloudflared/releases/latest/download/clo
 NTFY = "https://ntfy.sh/"
 URL_RE = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
 NO_WINDOW = 0x08000000
+log = logging.getLogger("tunnel")
+HEARTBEAT = 600  # sn: telefon "son görülme"yi buradan anlar
 
 
 class Tunnel:
@@ -65,22 +68,46 @@ class Tunnel:
             self.on_status("Tünel açılıyor…")
             try:
                 self.proc = subprocess.Popen(
-                    [self.exe, "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{self.port}"],
+                    [self.exe, "tunnel", "--no-autoupdate", "--protocol", "http2", "--url", f"http://127.0.0.1:{self.port}"],
                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                     encoding="utf-8", errors="ignore", creationflags=NO_WINDOW)
                 for line in self.proc.stdout:
                     m = URL_RE.search(line)
                     if m and not self.url:
                         self.url = m.group(0)
-                        self.on_status("Bağlanmaya hazır", self.url)
-                        self.publish()
+                        log.info("tünel adresi: %s", self.url)
+                        threading.Thread(target=self._wait_and_publish, args=(self.url,), daemon=True).start()
                 self.proc.wait()
             except Exception as e:
+                log.exception("tünel hatası")
                 self.on_status(f"Tünel hatası: {e}")
             if not self._stop:
                 self.url = None
                 self.on_status("Tünel koptu, yeniden açılıyor…")
                 time.sleep(5)
+
+    def reachable(self, url):
+        try:
+            return urllib.request.urlopen(url + "/api/ping", timeout=10).read() == b"ok"
+        except Exception as e:
+            log.info("erişim denemesi başarısız: %s", e)
+            return False
+
+    def _wait_and_publish(self, url):
+        """Adres internetten gerçekten erişilebilir olunca telefona duyur."""
+        self.on_status("Tünel doğrulanıyor…")
+        time.sleep(15)  # yeni adresin DNS kaydı yayılsın (erken sorgu olumsuz önbelleğe girer)
+        for _ in range(18):  # ~3 dk
+            if self.url != url or self._stop:
+                return
+            if self.reachable(url):
+                self.on_status("Bağlanmaya hazır", url)
+                self.publish()
+                return
+            time.sleep(10)
+        log.warning("tünel bu PC'den doğrulanamadı; yine de duyuruluyor")
+        self.on_status("Bağlanmaya hazır (doğrulanamadı)", url)
+        self.publish()
 
     def publish(self):
         if not self.url:
@@ -93,7 +120,8 @@ class Tunnel:
                 urllib.request.urlopen(req, timeout=15).read()
                 self._published_at = time.time()
                 return
-            except Exception:
+            except Exception as e:
+                log.warning("adres duyurulamadı: %s", e)
                 time.sleep(10)
 
     def _watch(self):
@@ -103,14 +131,13 @@ class Tunnel:
             time.sleep(60)
             if not self.url:
                 continue
-            try:
-                urllib.request.urlopen(self.url + "/api/ping", timeout=15).read()
+            if self.reachable(self.url):
                 fails = 0
-            except Exception:
+            else:
                 fails += 1
                 if fails >= 3:
                     fails = 0
                     self.restart()
                     continue
-            if time.time() - self._published_at > 3 * 3600:
+            if fails == 0 and time.time() - self._published_at > HEARTBEAT:
                 self.publish()

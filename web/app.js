@@ -16,6 +16,7 @@ let ws = null;
 let wantConnected = true;
 let retryTimer = null;
 let hello = null;
+let seenTs = 0;        // PC'nin adresi son duyurduğu zaman (sn)
 
 // ---------------- Ekranlar ----------------
 function show(id) {
@@ -56,13 +57,13 @@ $('unpair1').onclick = unpair; $('unpair2').onclick = unpair;
 // ---------------- Bilgisayarı bul ve bağlan ----------------
 async function resolveBase() {
   if (/\.trycloudflare\.com$/.test(location.hostname)) return location.origin;
-  const r = await fetch(`https://ntfy.sh/${pair.topic}/json?poll=1&since=24h`, { cache: 'no-store' });
+  const r = await fetch(`https://ntfy.sh/${pair.topic}/json?poll=1&since=12h`, { cache: 'no-store' });
   if (!r.ok) throw new Error('Adres servisine ulaşılamadı');
   const lines = (await r.text()).trim().split('\n').filter(Boolean);
   for (let i = lines.length - 1; i >= 0; i--) {
     try {
       const ev = JSON.parse(lines[i]);
-      if (ev.event === 'message') { const m = JSON.parse(ev.message); if (m.url) return m.url; }
+      if (ev.event === 'message') { const m = JSON.parse(ev.message); if (m.url) { seenTs = m.ts || ev.time || 0; return m.url; } }
     } catch (e) {}
   }
   return null;
@@ -99,8 +100,16 @@ async function connect() {
       $('connHint').textContent = 'PC\'de eşleşme sıfırlanmış. "Eşleşmeyi kaldır" deyip yeni QR kodu okut.';
       return;
     }
-    $('connMsg').textContent = 'Bilgisayara ulaşılamadı';
-    $('connHint').textContent = 'PC kapalı, uykuda ya da internete bağlı değil olabilir. Tekrar deneniyor…';
+    const ageMin = seenTs ? Math.round((Date.now() / 1000 - seenTs) / 60) : null;
+    const seen = seenTs ? new Date(seenTs * 1000).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) : '?';
+    const why = e.status ? `sunucu yanıtı ${e.status}` : 'bağlantı kurulamadı';
+    if (ageMin !== null && ageMin > 20) {
+      $('connMsg').textContent = 'Bilgisayar çevrimdışı görünüyor';
+      $('connHint').textContent = `PC en son ${seen} saatinde görüldü (${ageMin} dk önce). PC açık mı, uykuda mı, Uzak Ekran çalışıyor mu? Tekrar deneniyor…`;
+    } else {
+      $('connMsg').textContent = 'Bilgisayara ulaşılamadı';
+      $('connHint').textContent = `PC ${seen} saatinde görüldü ama yanıt vermiyor (${why}). Tekrar deneniyor…`;
+    }
     return scheduleRetry(8);
   }
   openSocket();

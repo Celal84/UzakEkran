@@ -2,6 +2,7 @@
 import asyncio
 import hmac
 import json
+import logging
 import os
 import string
 import sys
@@ -13,6 +14,7 @@ from aiohttp import WSMsgType, web
 import capture
 import winput
 
+log = logging.getLogger("server")
 INPUT_POOL = ThreadPoolExecutor(max_workers=1)
 WEB_DIR = os.path.join(getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__))), "web")
 if not os.path.isdir(WEB_DIR):
@@ -68,6 +70,7 @@ class Server:
         tok = req.headers.get("X-Token") or req.query.get("t", "")
         if not hmac.compare_digest(tok.encode(), self.state.config["token"].encode()):
             recent.append(now)
+            log.warning("geçersiz eşleşme kodu (%s)", ip)
             raise web.HTTPUnauthorized(text="Eşleşme kodu geçersiz")
 
     # ---------- Bilgi ----------
@@ -87,6 +90,7 @@ class Server:
         ack = asyncio.Event()
         ack.set()
         self.state.client_delta(+1)
+        log.info("telefon bağlandı (%s)", self._ip(req))
         await ws.send_str(json.dumps({"t": "hello", "v": self.state.version,
                                       "name": os.environ.get("COMPUTERNAME", "PC"),
                                       "mons": len(capture.monitors()) - 1,
@@ -170,7 +174,7 @@ class Server:
             elif t == "sys":
                 winput.system_action(m.get("a"))
         except Exception as e:  # tek bir hatalı komut bağlantıyı düşürmesin
-            print("input error", e)
+            log.warning("komut hatası %s: %s", t, e)
 
     # ---------- Dosyalar ----------
     async def files(self, req):
@@ -253,12 +257,20 @@ def run_in_thread(state, port):
     import threading
 
     def _run():
+        try:
+            _serve()
+        except Exception:
+            log.exception("sunucu başlatılamadı")
+            state.set_status("Sunucu başlatılamadı, günlüğe bakın")
+
+    def _serve():
         loop = asyncio.new_event_loop()
         asyncio.set_event_loop(loop)
         srv = Server(state)
         runner = web.AppRunner(srv.app, access_log=None)
         loop.run_until_complete(runner.setup())
         loop.run_until_complete(web.TCPSite(runner, "127.0.0.1", port).start())
+        log.info("yerel sunucu 127.0.0.1:%s", port)
         loop.run_forever()
 
     threading.Thread(target=_run, daemon=True).start()
