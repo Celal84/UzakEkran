@@ -1,5 +1,7 @@
 # Claude Code Talimatları
 
+> **Eşitleme:** Bu repoda yeni güncelleme ya da yeni sürüm istendiğinde, işe başlamadan önce bu dosyanın ortak kısmını `Celal84/SABLON` reposundaki güncel CLAUDE.md ile eşitle. Repoya özel bölümleri koru; kontrol dosyalarını (check.sh, hook, settings) ekleme.
+
 ## 1. Genel kurallar (her işte geçerli, promptta yazmasa bile)
 1. Token kullanımını en aza indir. Promptta gereksiz ifade varsa önce düzeltilmiş halini öner.
 2. İşi adım adım yap.
