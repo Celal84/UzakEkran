@@ -7,7 +7,7 @@ const LS = {
   del(k) { try { localStorage.removeItem(k); } catch (e) {} },
 };
 const QUAL = { low: { w: 960, q: 45 }, mid: { w: 1366, q: 60 }, high: { w: 1920, q: 75 } };
-const settings = Object.assign({ mode: 'pad', qual: 'mid', mon: 1, speed: 1.4 }, LS.get('ue_set', {}));
+const settings = Object.assign({ mode: 'pad', qual: 'mid', mon: 1, speed: 1.4, btns: true }, LS.get('ue_set', {}));
 const saveSettings = () => LS.set('ue_set', settings);
 
 let pair = null;      // {topic, token}
@@ -231,7 +231,8 @@ function flush() {
   if (sy || sx) { send({ t: 'scroll', dy: sy, dx: sx }); scrAcc -= sy; scrAccX -= sx; }
 }
 function queueFlush() { if (!flushPending) { flushPending = true; requestAnimationFrame(flush); } }
-function touchList(e) { return Array.from(e.touches).map(t => ({ x: t.clientX, y: t.clientY })); }
+function viewTouches(e) { return Array.from(e.touches).filter(t => view.contains(t.target)); } // düğme/şerit parmakları sayılmaz
+function touchList(e) { return viewTouches(e).map(t => ({ x: t.clientX, y: t.clientY })); }
 function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
 function mid(a, b) { return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; }
 function vib() { if (navigator.vibrate) navigator.vibrate(15); }
@@ -303,7 +304,7 @@ view.addEventListener('touchmove', (e) => {
 view.addEventListener('touchend', (e) => {
   e.preventDefault();
   if (!g) return;
-  const left = e.touches.length;
+  const left = viewTouches(e).length;
   if (g.n === 1 && left === 0) {
     clearTimeout(g.timer);
     const quick = Date.now() - g.t0 < TAP_MS;
@@ -311,8 +312,8 @@ view.addEventListener('touchend', (e) => {
     else if (settings.mode === 'pad') { if (!g.moved && quick) send({ t: 'click', b: 'left' }); }
     else if (!g.moved) {
       const n = toNorm(g.start.x, g.start.y);
-      if (g.hold) { send({ t: 'move', x: n.x, y: n.y }); send({ t: 'click', b: 'right' }); }
-      else { cur = n; draw(); send({ t: 'move', x: n.x, y: n.y }); send({ t: 'click', b: 'left' }); }
+      if (g.hold) { send({ t: 'move', x: n.x, y: n.y }); send({ t: 'click', b: 'right' }); armRight(false); }
+      else { cur = n; draw(); send({ t: 'move', x: n.x, y: n.y }); send({ t: 'click', b: rightArmed ? 'right' : 'left' }); armRight(false); }
     }
     g = null;
   } else if (g.n === 2 && left === 0) {
@@ -326,6 +327,34 @@ view.addEventListener('touchend', (e) => {
   }
 }, { passive: false });
 view.addEventListener('touchcancel', () => { if (g && g.drag) send({ t: 'btn', b: 'left', d: false }); g = null; });
+
+// ---------------- Kaydırma şeridi ve sağ tık düğmesi ----------------
+function dropGesture() { // görüntüde duran parmak sürükleme başlatmasın
+  if (!g) return;
+  clearTimeout(g.timer); if (g.drag) send({ t: 'btn', b: 'left', d: false }); g = null;
+}
+let rightArmed = false;   // dokunmatik modda: sonraki dokunuş sağ tık
+function armRight(on) { rightArmed = on; $('bRight').classList.toggle('on', on); }
+$('bRight').addEventListener('touchstart', (e) => { e.preventDefault(); dropGesture(); }, { passive: false });
+$('bRight').addEventListener('touchend', (e) => {
+  e.preventDefault(); vib();
+  if (settings.mode === 'pad') send({ t: 'click', b: 'right' });
+  else { armRight(!rightArmed); if (rightArmed) toast('Sağ tıklanacak yere dokun'); }
+});
+let stripId = null, stripY = 0;
+const stripTouch = (e) => Array.from(e.changedTouches).find(t => t.identifier === stripId);
+$('strip').addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  dropGesture();
+  if (stripId !== null && Array.from(e.touches).some(t => t.identifier === stripId)) return;
+  stripId = e.changedTouches[0].identifier; stripY = e.changedTouches[0].clientY; vib();
+}, { passive: false });
+$('strip').addEventListener('touchmove', (e) => {
+  e.preventDefault();
+  const t = stripTouch(e); if (!t) return;
+  scrAcc += (t.clientY - stripY) * 4; stripY = t.clientY; queueFlush();
+}, { passive: false });
+['touchend', 'touchcancel'].forEach(n => $('strip').addEventListener(n, (e) => { if (stripTouch(e)) stripId = null; }));
 
 // ---------------- Klavye ----------------
 const kbd = $('kbd');
@@ -469,8 +498,13 @@ function fillMonitors(n) {
 function applySettingsUI() {
   $('sMode').value = settings.mode; $('sQual').value = settings.qual; $('sSpeed').value = settings.speed;
   $('modeLbl').textContent = settings.mode === 'pad' ? 'Touchpad' : 'Dokunmatik';
+  $('sBtns').checked = settings.btns;
+  $('bRight').classList.toggle('hidden', !settings.btns); // dokunmatik modda tek parmak zaten kaydırır; şerit ekranın sağ kenarını kapatmasın
+  $('strip').classList.toggle('hidden', !settings.btns || settings.mode !== 'pad');
+  armRight(false);
 }
 $('sMode').onchange = () => { settings.mode = $('sMode').value; saveSettings(); applySettingsUI(); };
+$('sBtns').onchange = () => { settings.btns = $('sBtns').checked; saveSettings(); applySettingsUI(); };
 $('sQual').onchange = () => { settings.qual = $('sQual').value; saveSettings(); sendCfg(); };
 $('sMon').onchange = () => { settings.mon = +$('sMon').value; saveSettings(); sendCfg(); zoom = 1; layout(); };
 $('sSpeed').oninput = () => { settings.speed = +$('sSpeed').value; saveSettings(); };

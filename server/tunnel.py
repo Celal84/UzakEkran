@@ -3,21 +3,28 @@ import json
 import logging
 import os
 import re
+import socket
 import subprocess
 import threading
 import time
+import urllib.error
+import urllib.parse
 import urllib.request
 
 CF_URL = "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe"
 NTFY = "https://ntfy.sh/"
-URL_RE = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
+# api.trycloudflare.com hata satırlarında geçer, tünel adresi değildir
+URL_RE = re.compile(r"https://(?!api\.)[a-z0-9-]+\.trycloudflare\.com")
+# IP ile sorulur: bilgisayarın DNS'ine bağlı değil
+DOH = ("https://1.1.1.1/dns-query?type=A&name=", "https://8.8.8.8/resolve?type=A&name=")
 NO_WINDOW = 0x08000000
 log = logging.getLogger("tunnel")
 HEARTBEAT = 600  # sn: telefon "son görülme"yi buradan anlar
+UNVERIFIED_LIMIT = 600  # sn: hiç doğrulanamayan adres en erken bu kadar sonra yenilenir
 
 
 class Tunnel:
-    def __init__(self, data_dir, port, topic, version, on_status):
+    def __init__(self, data_dir, port, topic, version, on_status, is_busy=lambda: False):
         self.exe = os.path.join(data_dir, "cloudflared.exe")
         self.port, self.topic, self.version = port, topic, version
         self.on_status = on_status
@@ -25,10 +32,11 @@ class Tunnel:
         self.proc = None
         self._stop = False
         self._published_at = 0
+        self.is_busy = is_busy  # telefon bağlıyken True: tünel yenilenmez
+        self._pub_lock = threading.Lock()
 
     def start(self):
         threading.Thread(target=self._run, daemon=True).start()
-        threading.Thread(target=self._watch, daemon=True).start()
 
     def stop(self):
         self._stop = True
@@ -71,12 +79,19 @@ class Tunnel:
                     [self.exe, "tunnel", "--no-autoupdate", "--protocol", "http2", "--url", f"http://127.0.0.1:{self.port}"],
                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                     encoding="utf-8", errors="ignore", creationflags=NO_WINDOW)
+                registered = threading.Event()
                 for line in self.proc.stdout:
+                    line = line.strip()
+                    if "Registered tunnel connection" in line:
+                        registered.set()
+                    if " ERR " in line or " WRN " in line or "Registered tunnel" in line:
+                        log.info("cloudflared: %s", line[:300])
                     m = URL_RE.search(line)
                     if m and not self.url:
+                        self._published_at = 0
                         self.url = m.group(0)
                         log.info("tünel adresi: %s", self.url)
-                        threading.Thread(target=self._wait_and_publish, args=(self.url,), daemon=True).start()
+                        threading.Thread(target=self._monitor, args=(self.url, registered), daemon=True).start()
                 self.proc.wait()
             except Exception as e:
                 log.exception("tünel hatası")
@@ -86,58 +101,85 @@ class Tunnel:
                 self.on_status("Tünel koptu, yeniden açılıyor…")
                 time.sleep(5)
 
-    def reachable(self, url):
+    def dns_exists(self, host):
+        """Adres genel DNS'te var mı? True / False / None (sorulamadı)."""
+        for server in DOH:
+            try:
+                req = urllib.request.Request(server + host, headers={"Accept": "application/dns-json"})
+                data = json.loads(urllib.request.urlopen(req, timeout=10).read())
+                if data.get("Status") == 0 and data.get("Answer"):
+                    return True
+                if data.get("Status") in (0, 3):
+                    return False
+            except Exception as e:
+                log.info("genel DNS sorulamadı: %s", e)
+        return None
+
+    def check(self, url):
+        """True: erişiliyor, False: tünel bozuk, None: karar verilemiyor (yenileme)."""
         try:
             return urllib.request.urlopen(url + "/api/ping", timeout=10).read() == b"ok"
-        except Exception as e:
+        except urllib.error.HTTPError as e:
             log.info("erişim denemesi başarısız: %s", e)
             return False
+        except Exception as e:
+            log.info("erişim denemesi başarısız: %s", e)
+            exists = self.dns_exists(urllib.parse.urlsplit(url).hostname)
+            if isinstance(getattr(e, "reason", None), socket.gaierror):
+                # Yalnız bu PC'nin DNS'i çözemiyor olabilir; genel DNS'te varsa telefon bağlanabilir
+                return exists
+            return None if exists is None else False
 
-    def _wait_and_publish(self, url):
-        """Adres internetten gerçekten erişilebilir olunca telefona duyur."""
-        self.on_status("Tünel doğrulanıyor…")
-        time.sleep(15)  # yeni adresin DNS kaydı yayılsın (erken sorgu olumsuz önbelleğe girer)
-        for _ in range(18):  # ~3 dk
+    def _monitor(self, url, registered):
+        """Adresi hemen duyur, sonra izle. Yalnız bu adres geçerli olduğu sürece çalışır."""
+        registered.wait(30)
+        if self.url != url or self._stop:
+            return
+        self.on_status("Bağlanmaya hazır (adres deneniyor)", url)
+        self.publish()
+        started, verified, fails = time.time(), False, 0
+        while True:
+            time.sleep(60 if verified else 20)
             if self.url != url or self._stop:
                 return
-            if self.reachable(url):
-                self.on_status("Bağlanmaya hazır", url)
-                self.publish()
+            ok = self.check(url)
+            if self.url != url or self._stop:
                 return
-            time.sleep(10)
-        log.warning("tünel bu PC'den doğrulanamadı; yine de duyuruluyor")
-        self.on_status("Bağlanmaya hazır (doğrulanamadı)", url)
-        self.publish()
+            if self.is_busy():
+                ok = True  # telefon bağlı: tünel çalışıyor demektir
+            if ok:
+                fails = 0
+                if not verified:
+                    verified = True
+                    self.on_status("Bağlanmaya hazır", url)
+                    self.publish()
+            elif ok is False:
+                fails += 1
+            expired = fails >= 3 if verified else ok is False and time.time() - started > UNVERIFIED_LIMIT
+            if expired:
+                log.warning("tünel yanıt vermiyor, yenileniyor")
+                self.restart()
+                return
+            if time.time() - self._published_at > HEARTBEAT:
+                self.publish()
 
     def publish(self):
-        if not self.url:
+        url = self.url
+        if not url:
             return
-        body = json.dumps({"url": self.url, "v": self.version, "ts": int(time.time())}).encode()
-        for _ in range(5):
-            try:
-                req = urllib.request.Request(NTFY + self.topic, data=body, method="POST",
-                                             headers={"Title": "UzakEkran", "Priority": "1"})
-                urllib.request.urlopen(req, timeout=15).read()
-                self._published_at = time.time()
-                return
-            except Exception as e:
-                log.warning("adres duyurulamadı: %s", e)
-                time.sleep(10)
-
-    def _watch(self):
-        """Tünel çalışıyor mu kontrol et; adresi düzenli olarak tekrar duyur."""
-        fails = 0
-        while not self._stop:
-            time.sleep(60)
-            if not self.url:
-                continue
-            if self.reachable(self.url):
-                fails = 0
-            else:
-                fails += 1
-                if fails >= 3:
-                    fails = 0
-                    self.restart()
-                    continue
-            if fails == 0 and time.time() - self._published_at > HEARTBEAT:
-                self.publish()
+        with self._pub_lock:
+            for _ in range(5):
+                if self.url != url or self._stop:
+                    return  # eski adres yenisinin üstüne yazılmasın
+                body = json.dumps({"url": url, "v": self.version, "ts": int(time.time())}).encode()
+                try:
+                    req = urllib.request.Request(NTFY + self.topic, data=body, method="POST",
+                                                 headers={"Title": "UzakEkran", "Priority": "1"})
+                    urllib.request.urlopen(req, timeout=15).read()
+                    self._published_at = time.time()
+                    return
+                except Exception as e:
+                    log.warning("adres duyurulamadı: %s", e)
+                    if getattr(e, "code", None) == 429:  # kota dolu: bir sonraki turu bekle
+                        return
+                    time.sleep(10)

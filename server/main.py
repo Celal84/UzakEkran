@@ -384,7 +384,8 @@ def main():
     save_config(cfg)
     state = State(cfg)
     webserver.run_in_thread(state, port)
-    tun = tunnel.Tunnel(DATA_DIR, port, cfg["topic"], VERSION, state.set_status)
+    tun = tunnel.Tunnel(DATA_DIR, port, cfg["topic"], VERSION, state.set_status,
+                        is_busy=lambda: state.clients > 0)
     tun.start()
     win = Window(state, hidden="--gizli" in sys.argv)
     win.root.mainloop()

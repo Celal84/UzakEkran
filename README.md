@@ -22,6 +22,8 @@ iPhone'dan **internet üzerinden her yerden** Windows bilgisayarının ekranın�
 | Yakınlaştır | 2 parmak aç/kapa | 2 parmak aç/kapa (yakınken 2 parmak = gezin) |
 | Klavye | ⌨︎ butonu veya 3 parmakla dokun | aynı |
 
+Ekrandaki **Sağ tık** düğmesi (touchpad: imlecin yerine; dokunmatik: sonraki dokunuş) ve touchpad modunda sağ kenardaki **kaydırma şeridi** de kullanılabilir; Ayarlar'dan gizlenebilir.
+
 Alt menü: **Klavye** (Ctrl/Alt/Win/Fn tuş çubuğuyla), **Kısayol** (kopyala/yapıştır, Alt+Tab, ses, medya, kilitle, uyku, yeniden başlat…), **Dosya** (telefondan PC'ye gönder → `İndirilenler\UzakEkran`; PC'den telefona indir), **Ayarlar** (kalite, monitör, imleç hızı, güncelle).
 
 ## Nasıl çalışır / güvenlik

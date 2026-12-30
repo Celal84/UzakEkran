@@ -48,7 +48,11 @@
     <span class="grow"></span><span id="stats"></span>
     <span class="ver">Uzak Ekran v__VERSION__</span>
   </div>
-  <div id="view"><canvas id="screen"></canvas></div>
+  <div id="stage">
+    <div id="view"><canvas id="screen"></canvas></div>
+    <button id="bRight" aria-label="Sağ tık">Sağ tık</button>
+    <div id="strip" aria-label="Kaydırma şeridi"><span>↕</span><i></i><span>↕</span></div>
+  </div>
   <div id="keys" class="hidden">
     <div class="row scroll">
       <button data-mod="ctrl">Ctrl</button><button data-mod="alt">Alt</button><button data-mod="shift">Shift</button><button data-mod="win">Win</button>
@@ -122,9 +126,11 @@
     <select id="sMon"></select>
   </label>
   <label>İmleç hızı <input id="sSpeed" type="range" min="0.5" max="3" step="0.1"></label>
+  <label><input id="sBtns" type="checkbox"> Sağ tık düğmesi ve kaydırma şeridi</label>
   <div class="help">
-    <b>Touchpad:</b> 1 parmak kaydır = imleç · dokun = tık · 2 parmak dokun = sağ tık · 2 parmak kaydır = kaydırma · basılı tut + kaydır = sürükle · iki parmakla aç/kapa = yakınlaştır<br>
-    <b>Dokunmatik:</b> dokun = o noktaya tık · 1 parmak kaydır = kaydırma · basılı tut = sağ tık · basılı tut + kaydır = sürükle · 2 parmak = yakınlaştır/gezin
+    <b>Touchpad:</b> 1 parmak kaydır = imleç · dokun = tık · 2 parmak dokun = sağ tık · 2 parmak kaydır = kaydırma · basılı tut + kaydır = sürükle · iki parmakla aç/kapa = yakınlaştır · "Sağ tık" düğmesi = imlecin yerine sağ tık<br>
+    <b>Dokunmatik:</b> dokun = o noktaya tık · 1 parmak kaydır = kaydırma · basılı tut = sağ tık · basılı tut + kaydır = sürükle · 2 parmak = yakınlaştır/gezin · "Sağ tık" düğmesi = sonraki dokunuş sağ tık<br>
+    <b>Kaydırma şeridi (touchpad modunda):</b> sağ kenardaki şeritte parmağını yukarı/aşağı sürükle
   </div>
   <p class="muted" id="verInfo"></p>
   <button id="pcUpd" class="primary hidden">PC uygulamasını güncelle</button>
