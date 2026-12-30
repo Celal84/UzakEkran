@@ -367,20 +367,25 @@ $('bLoupe').addEventListener('touchend', (e) => {
   e.preventDefault(); vib();
   settings.loupe = !settings.loupe; saveSettings(); applySettingsUI();
 });
-let stripId = null, stripY = 0;
-const stripTouch = (e) => Array.from(e.changedTouches).find(t => t.identifier === stripId);
-$('strip').addEventListener('touchstart', (e) => {
-  e.preventDefault();
-  dropGesture();
-  if (stripId !== null && Array.from(e.touches).some(t => t.identifier === stripId)) return;
-  stripId = e.changedTouches[0].identifier; stripY = e.changedTouches[0].clientY; vib();
-}, { passive: false });
-$('strip').addEventListener('touchmove', (e) => {
-  e.preventDefault();
-  const t = stripTouch(e); if (!t) return;
-  scrAcc += (t.clientY - stripY) * 4; stripY = t.clientY; queueFlush();
-}, { passive: false });
-['touchend', 'touchcancel'].forEach(n => $('strip').addEventListener(n, (e) => { if (stripTouch(e)) stripId = null; }));
+// Şeritler: içerik parmağı takip eder (iki parmak hareketiyle aynı yön)
+function bindStrip(el, move) {
+  let id = null, last = null;
+  const mine = (e) => Array.from(e.changedTouches).find(t => t.identifier === id);
+  el.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    dropGesture();
+    if (id !== null && Array.from(e.touches).some(t => t.identifier === id)) return;
+    last = e.changedTouches[0]; id = last.identifier; vib();
+  }, { passive: false });
+  el.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    const t = mine(e); if (!t) return;
+    move(t.clientX - last.clientX, t.clientY - last.clientY); last = t; queueFlush();
+  }, { passive: false });
+  ['touchend', 'touchcancel'].forEach(n => el.addEventListener(n, (e) => { if (mine(e)) id = null; }));
+}
+bindStrip($('strip'), (dx, dy) => { scrAcc += dy * 4; });
+bindStrip($('hstrip'), (dx) => { scrAccX -= dx * 4; });
 
 // ---------------- Klavye ----------------
 const kbd = $('kbd');
@@ -526,7 +531,7 @@ function applySettingsUI() {
   $('modeLbl').textContent = settings.mode === 'pad' ? 'Touchpad' : 'Dokunmatik';
   $('sBtns').checked = settings.btns;
   $('bRight').classList.toggle('hidden', !settings.btns); // dokunmatik modda tek parmak zaten kaydırır; şerit ekranın sağ kenarını kapatmasın
-  $('strip').classList.toggle('hidden', !settings.btns || settings.mode !== 'pad');
+  for (const id of ['strip', 'hstrip']) $(id).classList.toggle('hidden', !settings.btns || settings.mode !== 'pad');
   $('bLoupe').classList.toggle('hidden', !settings.btns); $('bLoupe').classList.toggle('on', settings.loupe);
   drawLoupe();
   armRight(false);
