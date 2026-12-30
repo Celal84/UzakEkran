@@ -53,6 +53,9 @@ function unpair() {
   closeSheets(); show('pair');
 }
 $('unpair1').onclick = unpair; $('unpair2').onclick = unpair;
+// açılışta yanlışlıkla basılmasın: düğme ancak bağlantıya dokununca ya da eşleşme geçersizse görünür
+const showUnpair = (on) => { $('unpair1').classList.toggle('hidden', !on); $('pairHelpBtn').classList.toggle('hidden', on); };
+$('pairHelpBtn').onclick = () => showUnpair(true);
 
 // ---------------- Bilgisayarı bul ve bağlan ----------------
 async function resolveBase() {
@@ -83,6 +86,7 @@ async function connect() {
   if (!pair) return;
   wantConnected = true;
   show('connect');
+  showUnpair(false);
   $('connMsg').textContent = 'Bilgisayar aranıyor…';
   $('connHint').textContent = '';
   try {
@@ -96,7 +100,7 @@ async function connect() {
     await api('/api/info');
   } catch (e) {
     if (e.status === 401) {
-      $('connMsg').textContent = 'Eşleşme geçersiz';
+      $('connMsg').textContent = 'Eşleşme geçersiz'; showUnpair(true);
       $('connHint').textContent = 'PC\'de eşleşme sıfırlanmış. "Eşleşmeyi kaldır" deyip yeni QR kodu okut.';
       return;
     }
