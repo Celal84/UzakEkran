@@ -24,7 +24,7 @@ iPhone'dan **internet üzerinden her yerden** Windows bilgisayarının ekranın�
 
 Ekrandaki **Büyüteç** düğmesi imlecin çevresini büyütür. **Sağ tık** düğmesi (touchpad: imlecin yerine; dokunmatik: sonraki dokunuş) ve touchpad modunda sağ kenardaki (dikey) ve alttaki (yatay) **kaydırma şeritleri** de kullanılabilir; Ayarlar'dan gizlenebilir.
 
-Alt menü: **Klavye** (Ctrl/Alt/Win/Fn tuş çubuğuyla), **Kısayol** (kopyala/yapıştır, Alt+Tab, ses, medya, kilitle, uyku, yeniden başlat…), **Dosya** (telefondan PC'ye gönder → `İndirilenler\UzakEkran`; PC'den telefona indir), **Ayarlar** (kalite, monitör, imleç hızı, güncelle).
+Alt menü: **Klavye** (Ctrl/Alt/Win/Fn tuş çubuğuyla), **Kısayol** (kopyala/yapıştır, Alt+Tab, ses, medya, kilitle, uyku, yeniden başlat…), **Dosya** (telefondan PC'ye gönder → `İndirilenler\UzakEkran`; PC'den telefona indir), **Ayarlar** (kalite, monitör, imleç hızı, ücretsiz araçların kalan hakkı, güncelle).
 
 ## Nasıl çalışır / güvenlik
 - PC uygulaması yalnızca kendi içinde (`127.0.0.1`) dinler; dışarıya **Cloudflare hızlı tüneli** (hesap gerekmez, HTTPS) ile açılır. Tünel aracı `cloudflared.exe` ilk açılışta Cloudflare'in GitHub sayfasından `%APPDATA%\UzakEkran` içine indirilir.

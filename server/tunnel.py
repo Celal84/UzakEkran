@@ -33,6 +33,7 @@ class Tunnel:
         self.proc = None
         self._stop = False
         self._published_at = 0
+        self.url_since, self.url_count = 0, 0  # bu açılışta kaç adres alındı
         self.is_busy = is_busy  # telefon bağlıyken True: tünel yenilenmez
         self._pub_lock = threading.Lock()
 
@@ -91,6 +92,7 @@ class Tunnel:
                     if m and not self.url:
                         self._published_at = 0
                         self.url = m.group(0)
+                        self.url_since, self.url_count = time.time(), self.url_count + 1
                         log.info("tünel adresi: %s", self.url)
                         threading.Thread(target=self._monitor, args=(self.url, registered), daemon=True).start()
                 self.proc.wait()
@@ -163,6 +165,26 @@ class Tunnel:
                 return
             if time.time() - self._published_at > HEARTBEAT:
                 self.publish()
+
+    def usage(self):
+        """Ücretsiz hizmetlerin bu bilgisayar için kalan hakkı."""
+        def get(u):
+            req = urllib.request.Request(u, headers={"User-Agent": "UzakEkran"})
+            return json.loads(urllib.request.urlopen(req, timeout=8).read())
+
+        out = {"tunnel": {"since": int(self.url_since), "count": self.url_count}, "ntfy": None, "github": None}
+        try:  # bu sorgu mesaj hakkından düşmez
+            d = get(NTFY + "v1/account")
+            out["ntfy"] = {"left": d["stats"]["messages_remaining"], "limit": d["limits"]["messages"],
+                           "reset": d["stats"].get("reset_at")}
+        except Exception as e:
+            log.info("ntfy kullanımı alınamadı: %s", e)
+        try:  # rate_limit sorgusu da haktan düşmez
+            c = get("https://api.github.com/rate_limit")["resources"]["core"]
+            out["github"] = {"left": c["remaining"], "limit": c["limit"], "reset": c["reset"]}
+        except Exception as e:
+            log.info("GitHub kullanımı alınamadı: %s", e)
+        return out
 
     def publish(self):
         url = self.url

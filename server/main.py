@@ -386,6 +386,7 @@ def main():
     webserver.run_in_thread(state, port)
     tun = tunnel.Tunnel(DATA_DIR, port, cfg["topic"], VERSION, state.set_status,
                         is_busy=lambda: state.clients > 0)
+    state.usage = tun.usage
     tun.start()
     win = Window(state, hidden="--gizli" in sys.argv)
     win.root.mainloop()

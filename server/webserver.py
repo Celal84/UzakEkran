@@ -32,6 +32,7 @@ class Server:
         r = self.app.router
         r.add_get("/api/ping", lambda req: web.Response(text="ok"))
         r.add_get("/api/info", self.info)
+        r.add_get("/api/usage", self.usage)
         r.add_get("/ws", self.ws)
         r.add_get("/api/files", self.files)
         r.add_get("/api/download", self.download)
@@ -79,6 +80,11 @@ class Server:
         return web.json_response({"name": os.environ.get("COMPUTERNAME", "PC"),
                                   "v": self.state.version, "mons": len(capture.monitors()) - 1,
                                   "update": self.state.update_available})
+
+    async def usage(self, req):
+        self.check(req)
+        data = await asyncio.get_running_loop().run_in_executor(None, self.state.usage)
+        return web.json_response(data)
 
     # ---------- Canlı ekran + kontrol ----------
     async def ws(self, req):

@@ -32,6 +32,7 @@ button:active{filter:brightness(1.3)}
 #strip i{width:4px;flex:1;margin:8px 0;border-radius:2px;background:rgba(148,163,184,.45)}
 #hstrip{position:absolute;left:calc(100px + env(safe-area-inset-left));right:calc(50px + env(safe-area-inset-right));bottom:10px;height:38px;display:flex;align-items:center;justify-content:space-between;padding:0 8px;border-radius:19px;border:1px solid #334155;background:rgba(30,41,59,.55);color:#cbd5e1;font-size:12px;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 @media (orientation:landscape){#hstrip{background:rgba(30,41,59,.3)}}
+#usage progress{width:100%;height:8px;accent-color:#22c55e}
 #hstrip i{height:4px;flex:1;margin:0 8px;border-radius:2px;background:rgba(148,163,184,.45)}
 #view{flex:1;position:relative;overflow:hidden;touch-action:none;background:#000}
 #screen{position:absolute;left:0;top:0;transform-origin:0 0;image-rendering:auto}

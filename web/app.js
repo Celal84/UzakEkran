@@ -66,7 +66,7 @@ async function resolveBase() {
   for (let i = lines.length - 1; i >= 0; i--) {
     try {
       const ev = JSON.parse(lines[i]);
-      if (ev.event === 'message') { const m = JSON.parse(ev.message); if (m.url) { seenTs = m.ts || ev.time || 0; return m.url; } }
+      if (ev.event === 'message') { const m = JSON.parse(ev.message); if (/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(m.url)) { seenTs = m.ts || ev.time || 0; return m.url; } }
     } catch (e) {}
   }
   return null;
@@ -469,7 +469,25 @@ $('sheetBg').onclick = closeSheets;
 document.querySelectorAll('.sheet .close').forEach(b => b.onclick = closeSheets);
 $('bShort').onclick = () => openSheet('shShort');
 $('bFiles').onclick = () => { openSheet('shFiles'); listDir(LS.get('ue_dir', '')); };
-$('bSet').onclick = () => openSheet('shSet');
+$('bSet').onclick = () => { openSheet('shSet'); loadUsage(); };
+async function loadUsage() {
+  const box = $('usage');
+  box.textContent = 'Sorgulanıyor…';
+  const clock = (ts) => new Date(ts * 1000).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+  const quota = (u, unit) => !u ? 'bilgi alınamadı' :
+    `<b>${+u.left} / ${+u.limit}</b> ${unit} kaldı` + (u.reset ? ` · ${clock(u.reset)}'de yenilenir` : '') +
+    `<progress max="${+u.limit}" value="${+u.left}"></progress>`;
+  try {
+    const d = await (await api('/api/usage')).json();
+    box.innerHTML =
+      `<p>Adres duyurusu (ntfy.sh, günlük)<br>${quota(d.ntfy, 'mesaj')}</p>` +
+      `<p>Güncelleme denetimi (GitHub, saatlik)<br>${quota(d.github, 'sorgu')}</p>` +
+      `<p>Cloudflare tüneli: kota yok, ücretsiz<br>` +
+      (d.tunnel.since ? `Adres ${clock(d.tunnel.since)}'den beri açık · bu açılışta ${+d.tunnel.count} adres alındı` : '') + `</p>`;
+  } catch (e) {
+    box.textContent = e.status === 404 ? 'Bu bilgi için bilgisayardaki programı güncelle.' : 'Bilgi alınamadı.';
+  }
+}
 $('bMode').onclick = () => { settings.mode = settings.mode === 'pad' ? 'touch' : 'pad'; saveSettings(); applySettingsUI(); toast(settings.mode === 'pad' ? 'Touchpad modu' : 'Dokunmatik mod'); };
 
 document.querySelectorAll('[data-hot]').forEach(b => b.onclick = () => { send({ t: 'hot', k: b.dataset.hot.split(',') }); toast(b.textContent, 900); });
