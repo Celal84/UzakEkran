@@ -141,7 +141,7 @@ function onText(m) {
     hello = m;
     $('pcName').textContent = m.name;
     $('dot').classList.add('ok');
-    show('remote'); requestWake();
+    show('remote'); layout(); requestWake();
     fillMonitors(m.mons);
     $('verInfo').textContent = `Telefon uygulaması v${VERSION} · PC uygulaması v${m.v}`;
     $('pcUpd').classList.toggle('hidden', !m.update);
@@ -185,8 +185,16 @@ function draw() {
 }
 // İmlecin çevresini ekrandaki boyutunun 2,5 katı gösterir
 const LOUPE_D = 170, LOUPE_X = 2.5;
-function drawLoupe() {
-  const l = $('loupe'), on = settings.btns && settings.loupe && !!lastBitmap && !!frameW;
+let loupePending = false;
+function drawLoupe() { // aynı karede birden çok istek tek çizime iner
+  if (loupePending) return;
+  loupePending = true; requestAnimationFrame(paintLoupe);
+}
+function paintLoupe() {
+  loupePending = false;
+  const l = $('loupe');
+  const on = settings.btns && settings.loupe && !!lastBitmap && !!frameW &&
+    cur.x >= 0 && cur.x <= 1 && cur.y >= 0 && cur.y <= 1; // imleç başka monitördeyse gizle
   l.classList.toggle('hidden', !on);
   if (!on) return;
   const dpr = window.devicePixelRatio || 1, px = Math.round(LOUPE_D * dpr);
@@ -195,13 +203,20 @@ function drawLoupe() {
   const c = l.getContext('2d');
   c.fillStyle = '#000'; c.fillRect(0, 0, px, px);
   c.drawImage(canvas, fx - src / 2, fy - src / 2, src, src, 0, 0, px, px);
-  // parmağın kapatmaması için imlecin üstünde; yer yoksa altında
-  const x = fx * s + panX, y = fy * s + panY;
-  let top = y - LOUPE_D - 30;
-  if (top < 4) top = Math.min(y + 40, view.clientHeight - LOUPE_D - 4);
-  const left = Math.min(Math.max(x - LOUPE_D / 2, 4), view.clientWidth - LOUPE_D - 4);
-  l.style.transform = `translate(${left}px,${Math.max(4, top)}px)`;
+  // görünür alan: klavye açıkken iOS sayfayı kaydırır
+  const r = view.getBoundingClientRect(), vv = window.visualViewport;
+  const minY = Math.max(0, (vv ? vv.offsetTop : 0) - r.top) + 4;
+  const maxY = Math.min(view.clientHeight, (vv ? vv.offsetTop + vv.height : innerHeight) - r.top) - 4;
+  const x = fx * s + panX, y = fy * s + panY, clamp = (v, lo, hi) => Math.max(lo, Math.min(v, hi));
+  let left = clamp(x - LOUPE_D / 2, 4, view.clientWidth - LOUPE_D - 4), top = y - LOUPE_D - 30; // parmak kapatmasın diye üstte
+  if (top < minY) top = y + 40;
+  if (top + LOUPE_D > maxY) { // üstte de altta da yer yok: yanına koy
+    top = clamp(y - LOUPE_D / 2, minY, maxY - LOUPE_D);
+    left = x + 40 + LOUPE_D <= view.clientWidth ? x + 40 : Math.max(4, x - 40 - LOUPE_D);
+  }
+  l.style.transform = `translate(${left}px,${top}px)`;
 }
+if (window.visualViewport) ['resize', 'scroll'].forEach(n => window.visualViewport.addEventListener(n, () => drawLoupe()));
 setInterval(() => { $('stats').textContent = fpsCount + ' fps'; fpsCount = 0; }, 1000);
 
 function fitScale() {
@@ -211,7 +226,8 @@ function fitScale() {
 function clampPan() {
   const s = fitScale() * zoom, cw = frameW * s, ch = frameH * s, vw = view.clientWidth, vh = view.clientHeight;
   panX = cw <= vw ? (vw - cw) / 2 : Math.min(0, Math.max(vw - cw, panX));
-  panY = ch <= vh ? (vh - ch) / 2 : Math.min(0, Math.max(vh - ch, panY));
+  const extra = zoom > 1.01 && !$('hstrip').classList.contains('hidden') ? 54 : 0; // yatay şeridin payı
+  panY = ch <= vh ? (vh - ch) / 2 : Math.min(0, Math.max(vh - ch - extra, panY));
 }
 function layout() {
   clampPan();
@@ -365,7 +381,8 @@ $('bRight').addEventListener('touchend', (e) => {
 $('bLoupe').addEventListener('touchstart', (e) => { e.preventDefault(); dropGesture(); }, { passive: false });
 $('bLoupe').addEventListener('touchend', (e) => {
   e.preventDefault(); vib();
-  settings.loupe = !settings.loupe; saveSettings(); applySettingsUI();
+  settings.loupe = !settings.loupe; saveSettings();
+  $('bLoupe').classList.toggle('on', settings.loupe); drawLoupe();
 });
 // Şeritler: içerik parmağı takip eder (iki parmak hareketiyle aynı yön)
 function bindStrip(el, move) {
@@ -375,12 +392,12 @@ function bindStrip(el, move) {
     e.preventDefault();
     dropGesture();
     if (id !== null && Array.from(e.touches).some(t => t.identifier === id)) return;
-    last = e.changedTouches[0]; id = last.identifier; vib();
+    const c = e.changedTouches[0]; id = c.identifier; last = { x: c.clientX, y: c.clientY }; vib();
   }, { passive: false });
   el.addEventListener('touchmove', (e) => {
     e.preventDefault();
     const t = mine(e); if (!t) return;
-    move(t.clientX - last.clientX, t.clientY - last.clientY); last = t; queueFlush();
+    move(t.clientX - last.x, t.clientY - last.y); last = { x: t.clientX, y: t.clientY }; queueFlush();
   }, { passive: false });
   ['touchend', 'touchcancel'].forEach(n => el.addEventListener(n, (e) => { if (mine(e)) id = null; }));
 }
