@@ -7,7 +7,7 @@ const LS = {
   del(k) { try { localStorage.removeItem(k); } catch (e) {} },
 };
 const QUAL = { low: { w: 960, q: 45 }, mid: { w: 1366, q: 60 }, high: { w: 1920, q: 75 } };
-const settings = Object.assign({ mode: 'pad', qual: 'mid', mon: 1, speed: 1.4, btns: true }, LS.get('ue_set', {}));
+const settings = Object.assign({ mode: 'pad', qual: 'mid', mon: 1, speed: 1.4, btns: true, loupe: false }, LS.get('ue_set', {}));
 const saveSettings = () => LS.set('ue_set', settings);
 
 let pair = null;      // {topic, token}
@@ -181,6 +181,26 @@ function draw() {
     ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = Math.max(1.5, s / 10);
     ctx.fill(); ctx.stroke();
   }
+  drawLoupe();
+}
+// İmlecin çevresini ekrandaki boyutunun 2,5 katı gösterir
+const LOUPE_D = 170, LOUPE_X = 2.5;
+function drawLoupe() {
+  const l = $('loupe'), on = settings.btns && settings.loupe && !!lastBitmap && !!frameW;
+  l.classList.toggle('hidden', !on);
+  if (!on) return;
+  const dpr = window.devicePixelRatio || 1, px = Math.round(LOUPE_D * dpr);
+  if (l.width !== px) l.width = l.height = px;
+  const s = fitScale() * zoom, src = LOUPE_D / (s * LOUPE_X), fx = cur.x * frameW, fy = cur.y * frameH;
+  const c = l.getContext('2d');
+  c.fillStyle = '#000'; c.fillRect(0, 0, px, px);
+  c.drawImage(canvas, fx - src / 2, fy - src / 2, src, src, 0, 0, px, px);
+  // parmağın kapatmaması için imlecin üstünde; yer yoksa altında
+  const x = fx * s + panX, y = fy * s + panY;
+  let top = y - LOUPE_D - 30;
+  if (top < 4) top = Math.min(y + 40, view.clientHeight - LOUPE_D - 4);
+  const left = Math.min(Math.max(x - LOUPE_D / 2, 4), view.clientWidth - LOUPE_D - 4);
+  l.style.transform = `translate(${left}px,${Math.max(4, top)}px)`;
 }
 setInterval(() => { $('stats').textContent = fpsCount + ' fps'; fpsCount = 0; }, 1000);
 
@@ -197,6 +217,7 @@ function layout() {
   clampPan();
   const s = fitScale() * zoom;
   canvas.style.transform = `translate(${panX}px,${panY}px) scale(${s})`;
+  drawLoupe();
 }
 window.addEventListener('resize', () => setTimeout(layout, 120));
 function zoomAt(newZoom, px, py) {
@@ -340,6 +361,11 @@ $('bRight').addEventListener('touchend', (e) => {
   e.preventDefault(); vib();
   if (settings.mode === 'pad') send({ t: 'click', b: 'right' });
   else { armRight(!rightArmed); if (rightArmed) toast('Sağ tıklanacak yere dokun'); }
+});
+$('bLoupe').addEventListener('touchstart', (e) => { e.preventDefault(); dropGesture(); }, { passive: false });
+$('bLoupe').addEventListener('touchend', (e) => {
+  e.preventDefault(); vib();
+  settings.loupe = !settings.loupe; saveSettings(); applySettingsUI();
 });
 let stripId = null, stripY = 0;
 const stripTouch = (e) => Array.from(e.changedTouches).find(t => t.identifier === stripId);
@@ -501,6 +527,8 @@ function applySettingsUI() {
   $('sBtns').checked = settings.btns;
   $('bRight').classList.toggle('hidden', !settings.btns); // dokunmatik modda tek parmak zaten kaydırır; şerit ekranın sağ kenarını kapatmasın
   $('strip').classList.toggle('hidden', !settings.btns || settings.mode !== 'pad');
+  $('bLoupe').classList.toggle('hidden', !settings.btns); $('bLoupe').classList.toggle('on', settings.loupe);
+  drawLoupe();
   armRight(false);
 }
 $('sMode').onchange = () => { settings.mode = $('sMode').value; saveSettings(); applySettingsUI(); };
