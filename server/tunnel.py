@@ -20,7 +20,8 @@ DOH = ("https://1.1.1.1/dns-query?type=A&name=", "https://8.8.8.8/resolve?type=A
 NO_WINDOW = 0x08000000
 log = logging.getLogger("tunnel")
 HEARTBEAT = 600  # sn: telefon "son görülme"yi buradan anlar
-UNVERIFIED_LIMIT = 600  # sn: hiç doğrulanamayan adres en erken bu kadar sonra yenilenir
+# sn: Cloudflare adresi DNS'e 2-14 dk gecikmeyle yazabiliyor; erken yenilemek süreci baştan başlatır
+UNVERIFIED_LIMIT = 1200
 
 
 class Tunnel:
@@ -135,7 +136,7 @@ class Tunnel:
         registered.wait(30)
         if self.url != url or self._stop:
             return
-        self.on_status("Bağlanmaya hazır (adres deneniyor)", url)
+        self.on_status("Adres yayılıyor, birkaç dakika sürebilir", url)
         self.publish()
         started, verified, fails = time.time(), False, 0
         while True:

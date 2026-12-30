@@ -102,7 +102,7 @@ async function connect() {
     }
     const ageMin = seenTs ? Math.round((Date.now() / 1000 - seenTs) / 60) : null;
     const seen = seenTs ? new Date(seenTs * 1000).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) : '?';
-    const why = e.status ? `sunucu yanıtı ${e.status}` : 'bağlantı kurulamadı';
+    const why = e.status ? `sunucu yanıtı ${e.status}` : 'bağlantı kurulamadı; PC yeni açıldıysa adres 15 dk\'ya kadar gecikebilir';
     if (ageMin !== null && ageMin > 20) {
       $('connMsg').textContent = 'Bilgisayar çevrimdışı görünüyor';
       $('connHint').textContent = `PC en son ${seen} saatinde görüldü (${ageMin} dk önce). PC açık mı, uykuda mı, Uzak Ekran çalışıyor mu? Tekrar deneniyor…`;

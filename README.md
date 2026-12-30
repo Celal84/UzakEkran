@@ -34,6 +34,7 @@ Alt menü: **Klavye** (Ctrl/Alt/Win/Fn tuş çubuğuyla), **Kısayol** (kopyala/
 
 ## Sınırlamalar
 - Bilgisayar açık (uykuda değil) ve internete bağlı olmalı; uzaktan açılamaz.
+- PC yeniden açıldıktan sonra bağlantı birkaç dakika (bazen 15 dk) gecikebilir: Cloudflare hızlı tünel adresi geç yayılabiliyor.
 - Yönetici izni isteyen pencerelere (UAC) ve Windows giriş ekranına uzaktan tıklanamaz (Windows güvenlik kuralı).
 - Ses aktarımı yoktur.
 
